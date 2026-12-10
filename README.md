@@ -119,7 +119,7 @@ Conventions (layering, test scope) are described in `CLAUDE.md`.
 
 ## Development
 
-Requires Node.js 24 or newer (`.nvmrc`) and Yarn.
+Requires Node.js 22 or newer (`.nvmrc`) and Yarn.
 
 ```bash
 yarn install
