@@ -41,7 +41,7 @@ export const handler = withVersionCheck((_, auth) =>
     }
     const credentials = bodyResult.data;
 
-    // Prefer the CPO role as primary identifier; fall back to first entry for non-CPO parties
+    // Prefer the CPO role as primary identifier; payloads without a CPO role are rejected by validateCredentialsPayload
     const primaryRole = getPrimaryRole(credentials.roles);
     const partyRef = `${primaryRole?.role}/${primaryRole?.country_code}/${primaryRole?.party_id}`;
 
