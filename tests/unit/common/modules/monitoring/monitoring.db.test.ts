@@ -89,4 +89,39 @@ describe('fetchRegisteredParties', () => {
       },
     ]);
   });
+
+  it('falls back to the first role for items without a CPO role', async () => {
+    mockFetchAll.mockResolvedValue([
+      {
+        pk: 'TOKEN#emsp',
+        sk: 'CREDENTIALS',
+        secretRef: 'secret',
+        url: 'https://evt.example/ocpi/versions',
+        createdAt: '2026-12-11T11:42:07Z',
+        roles: [
+          {
+            role: 'EMSP',
+            country_code: 'CH',
+            party_id: 'EVT',
+            business_details: { name: 'EVTEC AG' },
+          },
+          {
+            role: 'NSP',
+            country_code: 'CH',
+            party_id: 'NNN',
+            business_details: { name: 'Navi AG' },
+          },
+        ],
+      },
+    ]);
+
+    expect(await fetchRegisteredParties()).toEqual([
+      {
+        country_code: 'CH',
+        party_id: 'EVT',
+        name: 'EVTEC AG',
+        registered_at: '2026-12-11T11:42:07Z',
+      },
+    ]);
+  });
 });
