@@ -8,7 +8,10 @@ import {
   UpdateSecretCommand,
 } from '@aws-sdk/client-secrets-manager';
 import { Aws } from '/opt/nodejs/aws/constants';
-import { OCPICredentialRole } from '/opt/nodejs/modules/ocpi-credentials/ocpi-credentials.model';
+import {
+  OCPI_ROLES,
+  OCPICredentialRole,
+} from '/opt/nodejs/modules/ocpi-credentials/ocpi-credentials.model';
 
 const secretsClient = new SecretsManagerClient({ region: Aws.region });
 
@@ -131,10 +134,25 @@ export const savePartySecret = async (
   return secretName;
 };
 
+/**
+ * Whether the party (country_code + party_id) is already registered, whatever role it
+ * registered with. The secret path contains the role, so every OCPI role is checked:
+ * a party registered as EMSP must block a second registration of the same party as CPO.
+ */
 export const partySecretExists = async (
   role: OCPICredentialRole,
 ): Promise<boolean> => {
-  const secretName = `/emobility/ocpi/parties/${role.role}/${role.country_code}/${role.party_id}`;
+  const results = await Promise.all(
+    OCPI_ROLES.map((candidate) =>
+      secretExists(
+        `/emobility/ocpi/parties/${candidate}/${role.country_code}/${role.party_id}`,
+      ),
+    ),
+  );
+  return results.some(Boolean);
+};
+
+const secretExists = async (secretName: string): Promise<boolean> => {
   try {
     await secretsClient.send(
       new DescribeSecretCommand({ SecretId: secretName }),

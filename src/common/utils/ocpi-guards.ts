@@ -116,6 +116,7 @@ export function parseRequestBody<T>(
 }
 
 // Validates the OCPI credentials payload against the spec (token, roles, party_id, country_code, business_details).
+// Only CPOs deliver data to the NAP, so the payload must contain at least one CPO role (getPrimaryRole prefers it).
 export function validateCredentialsPayload(
   credentials: OCPICredential,
   primaryRole: OCPICredentialRole | undefined,
@@ -132,6 +133,9 @@ export function validateCredentialsPayload(
   }
   if (!primaryRole.role) {
     return 'Invalid credentials payload: role is required!';
+  }
+  if (primaryRole.role !== 'CPO') {
+    return `Invalid credentials payload: at least one role must be CPO (got '${primaryRole.role}'). Only CPOs can connect to this platform; to consume data, use the public API.`;
   }
   if (!primaryRole.party_id || !/^[\x21-\x7E]{3}$/.test(primaryRole.party_id)) {
     return 'Invalid credentials payload: party_id must be 3 printable ASCII characters (CiString(3))!';

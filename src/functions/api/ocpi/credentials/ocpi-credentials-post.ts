@@ -41,7 +41,7 @@ export const handler = withVersionCheck((_, auth) =>
     }
     const credentials = bodyResult.data;
 
-    // Prefer the CPO role as primary identifier; fall back to first entry for non-CPO parties
+    // Prefer the CPO role as primary identifier; payloads without a CPO role are rejected by validateCredentialsPayload
     const primaryRole = getPrimaryRole(credentials.roles);
     const partyRef = `${primaryRole?.role}/${primaryRole?.country_code}/${primaryRole?.party_id}`;
 
@@ -58,14 +58,14 @@ export const handler = withVersionCheck((_, auth) =>
       return ErrorHandler.handleBadRequestError(2001, validationError);
     }
 
-    // Prevent duplicate registrations for the same party
+    // Prevent duplicate registrations for the same party (country_code + party_id, whatever the role)
     if (await partySecretExists(primaryRole)) {
       console.warn(
         `[OCPI][credentials/post] Rejected — already registered: ${partyRef}`,
       );
       return ErrorHandler.handleBadRequestError(
         2001,
-        `${partyRef} is already registered.`,
+        `${primaryRole.country_code}*${primaryRole.party_id} is already registered.`,
         405,
       );
     }

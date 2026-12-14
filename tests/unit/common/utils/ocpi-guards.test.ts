@@ -341,6 +341,18 @@ describe('validateCredentialsPayload', () => {
     ).not.toBeNull();
   });
 
+  it.each(['EMSP', 'NSP', 'NAP', 'SCSP', 'OTHER'])(
+    'returns an error when the primary role is %s instead of CPO',
+    (role) => {
+      expect(
+        validateCredentialsPayload(
+          { ...validCredentials, roles: [{ ...validRole, role }] } as any,
+          { ...validRole, role } as any,
+        ),
+      ).toContain('at least one role must be CPO');
+    },
+  );
+
   it('returns an error when party_id is not 3 printable ASCII characters', () => {
     expect(
       validateCredentialsPayload(
