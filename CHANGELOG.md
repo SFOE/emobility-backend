@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.6.0](https://github.com/SFOE/emobility-backend/compare/1.5.1...1.6.0) (2026-12-14)
+
+### Features
+
+* **credentials:** accept only parties with a CPO role ([#78](https://github.com/SFOE/emobility-backend/issues/78)) ([23c94f2](https://github.com/SFOE/emobility-backend/commit/23c94f2c5cb6e612a7a4a106f1bb3f0bae768ae2))
+
 ## [1.5.1](https://github.com/SFOE/emobility-backend/compare/1.5.0...1.5.1) (2026-12-10)
 
 ## [1.5.0](https://github.com/SFOE/emobility-backend/compare/1.4.0...1.5.0) (2026-11-25)
