@@ -38,7 +38,7 @@ describe('fetchMonitoringItems', () => {
 describe('fetchRegisteredParties', () => {
   beforeEach(() => jest.resetAllMocks());
 
-  it('returns only name, party and date of CPO roles, skipping bootstrap items', async () => {
+  it('returns name, party and date of every role, skipping bootstrap items', async () => {
     mockFetchAll.mockResolvedValue([
       {
         pk: 'TOKEN#abc',
@@ -87,10 +87,16 @@ describe('fetchRegisteredParties', () => {
         name: 'Ladenetz AG',
         registered_at: '2026-10-01T08:00:00Z',
       },
+      {
+        country_code: 'CH',
+        party_id: 'EEE',
+        name: 'Roaming AG',
+        registered_at: '2026-10-01T08:00:00Z',
+      },
     ]);
   });
 
-  it('falls back to the first role for items without a CPO role', async () => {
+  it('includes parties registered without a CPO role', async () => {
     mockFetchAll.mockResolvedValue([
       {
         pk: 'TOKEN#emsp',
@@ -104,12 +110,6 @@ describe('fetchRegisteredParties', () => {
             country_code: 'CH',
             party_id: 'EVT',
             business_details: { name: 'EVTEC AG' },
-          },
-          {
-            role: 'NSP',
-            country_code: 'CH',
-            party_id: 'NNN',
-            business_details: { name: 'Navi AG' },
           },
         ],
       },

@@ -1,5 +1,11 @@
-import { SecretsManagerClient } from '@aws-sdk/client-secrets-manager';
-import { getS3AccessKeySecret } from '/opt/nodejs/aws/secrets-manager';
+import {
+  ResourceNotFoundException,
+  SecretsManagerClient,
+} from '@aws-sdk/client-secrets-manager';
+import {
+  getS3AccessKeySecret,
+  partySecretExists,
+} from '/opt/nodejs/aws/secrets-manager';
 
 const SECRET_ID = 'SWISSTOPO_BUCKET_LADESTELLEN_ELEKTROMOBILITAET_CREDENTIALS';
 
@@ -58,5 +64,59 @@ describe('getS3AccessKeySecret', () => {
     await expect(getS3AccessKeySecret(SECRET_ID)).rejects.toThrow(
       'AccessDeniedException',
     );
+  });
+});
+
+describe('partySecretExists', () => {
+  const cpoRole = {
+    role: 'CPO',
+    country_code: 'CH',
+    party_id: 'EVT',
+    business_details: { name: 'EVTEC AG' },
+  } as const;
+
+  const notFound = () =>
+    new ResourceNotFoundException({ message: 'not found', $metadata: {} });
+
+  // The getS3AccessKeySecret block restores all mocks afterwards, so spy again here.
+  let sendSpy: jest.Mock;
+
+  beforeEach(() => {
+    sendSpy = jest.spyOn(
+      SecretsManagerClient.prototype,
+      'send',
+    ) as unknown as jest.Mock;
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  it('finds a party registered under another role', async () => {
+    sendSpy.mockImplementation(async (command) => {
+      if (command.input.SecretId === '/emobility/ocpi/parties/EMSP/CH/EVT') {
+        return {};
+      }
+      throw notFound();
+    });
+
+    expect(await partySecretExists(cpoRole)).toBe(true);
+  });
+
+  it('returns false when no role has a secret for the party', async () => {
+    sendSpy.mockRejectedValue(notFound());
+
+    expect(await partySecretExists(cpoRole)).toBe(false);
+    expect(sendSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        input: { SecretId: '/emobility/ocpi/parties/CPO/CH/EVT' },
+      }),
+    );
+  });
+
+  it('rethrows other errors', async () => {
+    sendSpy.mockRejectedValue(new Error('throttled'));
+
+    await expect(partySecretExists(cpoRole)).rejects.toThrow('throttled');
   });
 });

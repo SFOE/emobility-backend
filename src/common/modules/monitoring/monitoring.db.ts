@@ -30,17 +30,10 @@ export const fetchMonitoringItems = async (): Promise<MonitoringItems> => {
   };
 };
 
-// The CPO roles of a credentials item. Items without a CPO role (registered before
-// the handshake required one, e.g. as EMSP) fall back to their first role, like
-// getPrimaryRole does. A hub's own non-CPO role next to CPO roles stays out.
-const monitoredRoles = (item: OCPICredentialItem) => {
-  const roles = item.roles ?? [];
-  const cpoRoles = roles.filter((role) => role.role === 'CPO');
-  return cpoRoles.length > 0 ? cpoRoles : roles.slice(0, 1);
-};
-
 /**
- * Every CPO role of every registered party (see monitoredRoles). Bootstrap token items are skipped.
+ * Every role of every registered party. Bootstrap token items are skipped.
+ * The role does not matter: country_code + party_id identify a party (OCPI 2.3.0, 7.3.1),
+ * and the service merges several roles of the same party into one entry.
  * Only name, party and registration date leave this function - never tokens,
  * secret references or URLs, because the route has no authentication.
  */
@@ -51,7 +44,7 @@ export const fetchRegisteredParties = async (): Promise<RegisteredParty[]> => {
   return items
     .filter((item) => item.sk === 'CREDENTIALS' && !item.bootstrapToken)
     .flatMap((item) =>
-      monitoredRoles(item).map((role) => ({
+      (item.roles ?? []).map((role) => ({
         country_code: role.country_code,
         party_id: role.party_id,
         name: role.business_details?.name ?? '',
