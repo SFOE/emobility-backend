@@ -1,5 +1,7 @@
 # Changelog
 
+## [1.6.1](https://github.com/SFOE/emobility-backend/compare/1.6.0...1.6.1) (2026-12-15)
+
 ## [1.6.0](https://github.com/SFOE/emobility-backend/compare/1.5.1...1.6.0) (2026-12-14)
 
 ### Features
