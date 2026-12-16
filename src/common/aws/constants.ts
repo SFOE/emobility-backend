@@ -2,7 +2,12 @@ import { getRequiredLambdaEnv } from '/opt/nodejs/utils/api.utils';
 
 export interface SwisstopoConfig {
   bucketName: string;
-  geoJsonKeyPrefix: string;
+  /**
+   * Key prefixes (without trailing slash) the GeoJSON is written to. The same
+   * files are written to each of them, e.g. to serve an old and a new path
+   * while consumers move over.
+   */
+  geoJsonKeyPrefixes: string[];
   credentialsSecretName: string;
   bucketRegion: string;
 }
@@ -13,6 +18,21 @@ const SWISSTOPO_ENV_VARS = [
   'SWISSTOPO_GEOJSON_KEY_PREFIX',
   'SWISSTOPO_CREDENTIALS_SECRET_NAME',
 ] as const;
+
+/**
+ * Parses the comma-separated `SWISSTOPO_GEOJSON_KEY_PREFIX`: blanks around
+ * entries, trailing slashes and empty entries are dropped.
+ */
+function parseKeyPrefixes(value: string): string[] {
+  const prefixes = value
+    .split(',')
+    .map((prefix) => prefix.trim().replace(/\/+$/, ''))
+    .filter((prefix) => prefix.length > 0);
+  if (prefixes.length === 0) {
+    throw new Error('SWISSTOPO_GEOJSON_KEY_PREFIX contains no key prefix');
+  }
+  return [...new Set(prefixes)];
+}
 
 export const Aws = {
   get rawDataBucketName(): string {
@@ -35,6 +55,8 @@ export const Aws = {
    * published GeoJSON on geo.admin.ch, or `undefined` when the swisstopo
    * publication is not configured for this environment. A partially
    * configured variable set is a deployment error and throws.
+   * `SWISSTOPO_GEOJSON_KEY_PREFIX` may list several prefixes, separated by
+   * commas.
    */
   get swisstopoConfig(): SwisstopoConfig | undefined {
     const missing = SWISSTOPO_ENV_VARS.filter((name) => !process.env[name]);
@@ -48,7 +70,9 @@ export const Aws = {
     }
     return {
       bucketName: getRequiredLambdaEnv('SWISSTOPO_BUCKET_NAME'),
-      geoJsonKeyPrefix: getRequiredLambdaEnv('SWISSTOPO_GEOJSON_KEY_PREFIX'),
+      geoJsonKeyPrefixes: parseKeyPrefixes(
+        getRequiredLambdaEnv('SWISSTOPO_GEOJSON_KEY_PREFIX'),
+      ),
       credentialsSecretName: getRequiredLambdaEnv(
         'SWISSTOPO_CREDENTIALS_SECRET_NAME',
       ),
