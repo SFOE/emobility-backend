@@ -25,7 +25,7 @@ Infrastructure (Lambdas, API Gateway, DynamoDB tables, CloudFront/WAF) is define
 |---|---|---|
 | [dev](https://github.com/SFOE-Prometheon/prometheon-emobility-dev/blob/main/deploy.auto.tfvars) | [1.7.0](https://github.com/SFOE/emobility-backend/releases/tag/1.7.0) | 2026-12-16 09:42 |
 | [test](https://github.com/SFOE-Prometheon/prometheon-emobility-test/blob/main/deploy.auto.tfvars) | [1.7.0](https://github.com/SFOE/emobility-backend/releases/tag/1.7.0) | 2026-12-16 09:43 |
-| [prod](https://github.com/SFOE-Prometheon/prometheon-emobility-prod/blob/main/deploy.auto.tfvars) | [1.6.1](https://github.com/SFOE/emobility-backend/releases/tag/1.6.1) | 2026-12-15 15:31 |
+| [prod](https://github.com/SFOE-Prometheon/prometheon-emobility-prod/blob/main/deploy.auto.tfvars) | [1.7.0](https://github.com/SFOE/emobility-backend/releases/tag/1.7.0) | 2026-12-16 10:00 |
 
 <!-- deployed-versions:end -->
 
