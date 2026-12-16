@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.7.0](https://github.com/SFOE/emobility-backend/compare/1.6.1...1.7.0) (2026-12-16)
+
+### Features
+
+* **geojson-emitter:** several swisstopo key prefixes, no Gold copy on prod ([#80](https://github.com/SFOE/emobility-backend/issues/80)) ([32d7632](https://github.com/SFOE/emobility-backend/commit/32d7632c20258ef00d6422d7a8cdad3ac77e45f4)), closes [SFOE-prometheon/prometheon-emobility-prod#73](https://github.com/SFOE-prometheon/prometheon-emobility-prod/issues/73)
+
 ## [1.6.1](https://github.com/SFOE/emobility-backend/compare/1.6.0...1.6.1) (2026-12-15)
 
 ## [1.6.0](https://github.com/SFOE/emobility-backend/compare/1.5.1...1.6.0) (2026-12-14)
