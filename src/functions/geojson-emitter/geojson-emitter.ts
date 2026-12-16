@@ -48,12 +48,14 @@ type FeatureCollectionByLanguage = Record<Language, GeoJsonFeatureCollection>;
  * is created per invocation via STS AssumeRole so that credentials never expire
  * mid-run (STS sessions are valid for 1 hour by default).
  *
- * The Gold bucket is always a publication target. The swisstopo bucket
- * (data.geo.admin.ch, foreign account, eu-west-1) is an additional target that
- * is only used when it is configured via the SWISSTOPO_* environment
- * variables. SWISSTOPO_GEOJSON_KEY_PREFIX may list several comma-separated
- * prefixes; the same files are then written to each. Its S3 client uses static IAM access keys loaded from Secrets
- * Manager, since no cross-account role exists there.
+ * The GeoJSON goes to exactly one target. When the swisstopo bucket
+ * (data.geo.admin.ch, foreign account, eu-west-1) is configured via the
+ * SWISSTOPO_* environment variables (prod), it is written there only;
+ * SWISSTOPO_GEOJSON_KEY_PREFIX may list several comma-separated prefixes, and
+ * the same files are then written to each. Its S3 client uses static IAM
+ * access keys loaded from Secrets Manager, since no cross-account role exists
+ * there. Without swisstopo (dev/test) the GeoJSON is written back into Gold
+ * under final_geojson/, so the output can be inspected there.
  *
  * The GeoJSON is published once per language (de/fr/it/en); each file gets its
  * own translated popup text (see translations.ts), because the geo.admin.ch
@@ -328,45 +330,44 @@ export const handler = async (): Promise<void> => {
   const goldS3Client = await createCrossAccountS3Client(crossAccountRoleArn);
 
   // Undefined in environments where the swisstopo publication is not
-  // configured (dev); there the GeoJSON is only written back into Gold.
+  // configured (dev/test); there the GeoJSON is written back into Gold.
   const swisstopo = Aws.swisstopoConfig;
 
   await run(
     () => loadExport(goldS3Client, goldBucket, GOLD_EXPORT_KEY),
     (since) => fetchStatus(EVSE_STATUS_TABLE, since),
     async (collectionsByLanguage) => {
-      // Gold is written first so a swisstopo failure cannot suppress it.
-      await writeGeoJson(
-        goldS3Client,
-        goldBucket,
-        GOLD_GEOJSON_KEY_PREFIX,
-        collectionsByLanguage,
-      );
-
-      if (swisstopo) {
-        // if swisstopo config is here, write GEOJSON to swisstopo,
-        // once per configured key prefix
-        const credentials = await getS3AccessKeySecret(
-          swisstopo.credentialsSecretName,
+      if (!swisstopo) {
+        await writeGeoJson(
+          goldS3Client,
+          goldBucket,
+          GOLD_GEOJSON_KEY_PREFIX,
+          collectionsByLanguage,
         );
-        const swisstopoS3Client = createStaticCredentialsS3Client(
-          swisstopo.bucketRegion,
-          {
-            accessKeyId: credentials.ACCESS_KEY_ID,
-            secretAccessKey: credentials.SECRET_ACCESS_KEY,
-          },
-        );
-        await Promise.all(
-          swisstopo.geoJsonKeyPrefixes.map((keyPrefix) =>
-            writeGeoJson(
-              swisstopoS3Client,
-              swisstopo.bucketName,
-              keyPrefix,
-              collectionsByLanguage,
-            ),
-          ),
-        );
+        return;
       }
+
+      // swisstopo only, once per configured key prefix
+      const credentials = await getS3AccessKeySecret(
+        swisstopo.credentialsSecretName,
+      );
+      const swisstopoS3Client = createStaticCredentialsS3Client(
+        swisstopo.bucketRegion,
+        {
+          accessKeyId: credentials.ACCESS_KEY_ID,
+          secretAccessKey: credentials.SECRET_ACCESS_KEY,
+        },
+      );
+      await Promise.all(
+        swisstopo.geoJsonKeyPrefixes.map((keyPrefix) =>
+          writeGeoJson(
+            swisstopoS3Client,
+            swisstopo.bucketName,
+            keyPrefix,
+            collectionsByLanguage,
+          ),
+        ),
+      );
     },
     new Date().toISOString(),
   );
