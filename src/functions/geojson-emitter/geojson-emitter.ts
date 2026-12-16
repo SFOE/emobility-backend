@@ -51,7 +51,8 @@ type FeatureCollectionByLanguage = Record<Language, GeoJsonFeatureCollection>;
  * The Gold bucket is always a publication target. The swisstopo bucket
  * (data.geo.admin.ch, foreign account, eu-west-1) is an additional target that
  * is only used when it is configured via the SWISSTOPO_* environment
- * variables; its S3 client uses static IAM access keys loaded from Secrets
+ * variables. SWISSTOPO_GEOJSON_KEY_PREFIX may list several comma-separated
+ * prefixes; the same files are then written to each. Its S3 client uses static IAM access keys loaded from Secrets
  * Manager, since no cross-account role exists there.
  *
  * The GeoJSON is published once per language (de/fr/it/en); each file gets its
@@ -343,18 +344,27 @@ export const handler = async (): Promise<void> => {
       );
 
       if (swisstopo) {
-        // if swisstopo config is here, write GEOJSON to swisstopo
+        // if swisstopo config is here, write GEOJSON to swisstopo,
+        // once per configured key prefix
         const credentials = await getS3AccessKeySecret(
           swisstopo.credentialsSecretName,
         );
-        await writeGeoJson(
-          createStaticCredentialsS3Client(swisstopo.bucketRegion, {
+        const swisstopoS3Client = createStaticCredentialsS3Client(
+          swisstopo.bucketRegion,
+          {
             accessKeyId: credentials.ACCESS_KEY_ID,
             secretAccessKey: credentials.SECRET_ACCESS_KEY,
-          }),
-          swisstopo.bucketName,
-          swisstopo.geoJsonKeyPrefix,
-          collectionsByLanguage,
+          },
+        );
+        await Promise.all(
+          swisstopo.geoJsonKeyPrefixes.map((keyPrefix) =>
+            writeGeoJson(
+              swisstopoS3Client,
+              swisstopo.bucketName,
+              keyPrefix,
+              collectionsByLanguage,
+            ),
+          ),
         );
       }
     },

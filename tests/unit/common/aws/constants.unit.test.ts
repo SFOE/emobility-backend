@@ -25,10 +25,32 @@ describe('Aws.swisstopoConfig', () => {
 
     expect(Aws.swisstopoConfig).toEqual({
       bucketName: 'data.geo.admin.ch',
-      geoJsonKeyPrefix: 'ch.bfe.ladestellen-elektromobilitaet/test',
+      geoJsonKeyPrefixes: ['ch.bfe.ladestellen-elektromobilitaet/test'],
       credentialsSecretName: 'SWISSTOPO_CREDENTIALS',
       bucketRegion: 'eu-west-1',
     });
+  });
+
+  it('splits a comma-separated list of key prefixes', () => {
+    process.env.SWISSTOPO_BUCKET_NAME = 'data.geo.admin.ch';
+    process.env.SWISSTOPO_GEOJSON_KEY_PREFIX =
+      ' ch.bfe.ladestellen-elektromobilitaet , ch.bfe.ladestellen-elektromobilitaet/data/,,ch.bfe.ladestellen-elektromobilitaet';
+    process.env.SWISSTOPO_CREDENTIALS_SECRET_NAME = 'SWISSTOPO_CREDENTIALS';
+
+    expect(Aws.swisstopoConfig?.geoJsonKeyPrefixes).toEqual([
+      'ch.bfe.ladestellen-elektromobilitaet',
+      'ch.bfe.ladestellen-elektromobilitaet/data',
+    ]);
+  });
+
+  it('throws when the key prefix list is empty', () => {
+    process.env.SWISSTOPO_BUCKET_NAME = 'data.geo.admin.ch';
+    process.env.SWISSTOPO_GEOJSON_KEY_PREFIX = ' , / ';
+    process.env.SWISSTOPO_CREDENTIALS_SECRET_NAME = 'SWISSTOPO_CREDENTIALS';
+
+    expect(() => Aws.swisstopoConfig).toThrow(
+      'SWISSTOPO_GEOJSON_KEY_PREFIX contains no key prefix',
+    );
   });
 
   it('throws naming the missing variables when only partially configured', () => {
