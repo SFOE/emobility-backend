@@ -12,6 +12,7 @@ import {
   getRequiredBaseUrl,
   parseRequestBody,
   withVersionCheck,
+  formatParties,
 } from '/opt/nodejs/utils/ocpi-guards';
 import {
   getPrimaryRole,
@@ -79,7 +80,7 @@ export const handler = withVersionCheck(
     return prepareOCPIResponse(response);
   } catch (err) {
     console.error(
-      `[OCPI][credentials/put] Unexpected error for party ${authContext.partnerId}:`,
+      `[OCPI][credentials/put] Unexpected error for party ${formatParties(authContext.roles)}:`,
       err,
     );
     return ErrorHandler.handleError(err);

@@ -6,13 +6,11 @@ import { VALID_TARIFF, TARIFF_ID } from '../test-data/ocpi-tariffs.data';
 const { country_code, party_id } = VALID_TARIFF;
 export const CPO_AUTH_CONTEXT: OCPIAuthorizerContext = {
   isBootstrap: false,
-  partnerId: `CPO-${party_id}-${country_code}`,
   roles: [
     {
       role: 'CPO',
       country_code,
       party_id,
-      partnerId: `CPO-${party_id}-${country_code}`,
     },
   ],
 };

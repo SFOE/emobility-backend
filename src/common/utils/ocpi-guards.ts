@@ -33,6 +33,7 @@ export type OCPIHandler = (
 export type GuardFn = (
   event: APIGatewayProxyEventV2WithLambdaAuthorizer<OCPIAuthorizerContext>,
   authContext: OCPIAuthorizerContext,
+  pathParams: OcpiPathParams,
 ) => APIGatewayProxyResult | null;
 
 /**
@@ -57,7 +58,7 @@ export const parsePathParams = (event: {
 // Raw authorizer context as API Gateway passes it on: `roles` is the JSON string
 // the authorizer wrote. Responses cached by API Gateway before the switch to
 // `roles` (authorizer_result_ttl_in_seconds) still carry the primary role as
-// role/country_code/party_id/partnerId; they are read as a single role.
+// role/country_code/party_id; they are read as a single role.
 type RawAuthorizerContext = {
   isBootstrap?: boolean;
   secretRef?: string;
@@ -66,7 +67,6 @@ type RawAuthorizerContext = {
   role?: string;
   country_code?: string;
   party_id?: string;
-  partnerId?: string;
 };
 
 const parseContextRoles = (raw: RawAuthorizerContext): OCPIContextRole[] => {
@@ -87,67 +87,53 @@ const parseContextRoles = (raw: RawAuthorizerContext): OCPIContextRole[] => {
         role: raw.role,
         country_code: raw.country_code.toUpperCase(),
         party_id: raw.party_id.toUpperCase(),
-        partnerId:
-          raw.partnerId ?? `${raw.role}-${raw.party_id}-${raw.country_code}`,
       },
     ];
   }
   return [];
 };
 
-// The role whose country_code/party_id match the path (already uppercased by parsePathParams).
-const findPathRole = (
-  roles: OCPIContextRole[],
-  pathParams: OcpiPathParams,
-): OCPIContextRole | undefined =>
-  roles.find(
-    (r) =>
-      r.country_code === pathParams.country_code &&
-      r.party_id === pathParams.party_id,
-  );
-
-const describeRoles = (roles: OCPIContextRole[]): string =>
-  roles.map((r) => r.partnerId).join(',') || 'unknown';
-
-/**
- * Builds the handlers' auth context: parses the roles and sets partnerId to the
- * role named by the path, else to all roles of the registration.
- */
+// Builds the handlers' auth context from the raw authorizer context.
 export const resolveAuthContext = (
   raw: RawAuthorizerContext,
-  pathParams: OcpiPathParams,
-): OCPIAuthorizerContext => {
-  const roles = parseContextRoles(raw);
-  return {
-    isBootstrap: raw.isBootstrap ?? false,
-    secretRef: raw.secretRef,
-    credentialPk: raw.credentialPk,
-    roles,
-    partnerId:
-      findPathRole(roles, pathParams)?.partnerId ?? describeRoles(roles),
-  };
-};
+): OCPIAuthorizerContext => ({
+  isBootstrap: raw.isBootstrap ?? false,
+  secretRef: raw.secretRef,
+  credentialPk: raw.credentialPk,
+  roles: parseContextRoles(raw),
+});
+
+// `CH*ABC`, the party of a path or a role, for logs and messages.
+export const formatParty = (party: {
+  country_code?: string;
+  party_id?: string;
+}): string => `${party.country_code}*${party.party_id}`;
+
+// All parties of a registration (`CH*ABC,CH*DEF`), for logs where the path names no party.
+export const formatParties = (roles: OCPIContextRole[] | undefined): string =>
+  (roles ?? []).map(formatParty).join(',') || 'unknown';
 
 /**
- * On routes with country_code/party_id in the path (Locations, Tariffs), the
- * party must be one of the registration's roles, with a role that may push data
- * (OCPI_ROLES, so not HUB). A hub lists every CPO it delivers for as its own role.
+ * Guard for the Locations and Tariffs routes: the party in the path must be one
+ * of the registration's roles, with a role that may push data (OCPI_ROLES, so
+ * not HUB). A hub lists every CPO it delivers for as its own role.
  */
 export function assertPathPartyRegistered(
   authContext: OCPIAuthorizerContext,
   pathParams: OcpiPathParams,
   label: string,
 ): APIGatewayProxyResult | null {
-  if (!pathParams.country_code || !pathParams.party_id) {
-    return null; // route without a party, e.g. credentials
-  }
-  const role = findPathRole(authContext.roles, pathParams);
+  const role = authContext.roles.find(
+    (r) =>
+      r.country_code === pathParams.country_code &&
+      r.party_id === pathParams.party_id,
+  );
   if (role && OCPI_ROLES.includes(role.role as OCPIRole)) {
     return null;
   }
-  const party = `${pathParams.country_code}*${pathParams.party_id}`;
+  const party = formatParty(pathParams);
   console.error(
-    `[OCPI][${label}] Rejected — party ${party} ${role ? `has role '${role.role}', which may not push data` : 'is not a role of this registration'} (roles: ${describeRoles(authContext.roles)})`,
+    `[OCPI][${label}] Rejected — party ${party} ${role ? `has role '${role.role}', which may not push data` : 'is not a role of this registration'} (roles: ${formatParties(authContext.roles)})`,
   );
   return ErrorHandler.handleBadRequestError(
     2000,
@@ -158,9 +144,8 @@ export function assertPathPartyRegistered(
   );
 }
 
-// Validates the OCPI version, builds the auth context, runs the optional guard,
-// validates the path identifiers and checks the path party against the roles,
-// then calls the handler.
+// Validates the OCPI version, builds the auth context, runs the optional guard
+// and validates the path identifiers, then calls the handler.
 export const withVersionCheck =
   (guard?: GuardFn) =>
   (handler: OCPIHandler) =>
@@ -173,25 +158,23 @@ export const withVersionCheck =
       return ErrorHandler.handleUnsupportedVersionError(version);
     }
 
-    // Parse and normalize (uppercase cc/party) the path identifiers once, then
-    // hand the result to the handler.
-    const pathParams = parsePathParams(event);
     const authContext = resolveAuthContext(
       (event.requestContext?.authorizer?.lambda ?? {}) as RawAuthorizerContext,
-      pathParams,
     );
+    // Parse and normalize (uppercase cc/party) the path identifiers once; the
+    // guard and the handler get the result.
+    const pathParams = parsePathParams(event);
 
-    const guardError = guard?.(event, authContext) ?? null;
+    const guardError = guard?.(event, authContext, pathParams) ?? null;
     if (guardError) {
       return guardError;
     }
 
-    const idError =
-      assertValidPathIdentifiers(
-        pathParams,
-        event.routeKey,
-        authContext.partnerId,
-      ) ?? assertPathPartyRegistered(authContext, pathParams, event.routeKey);
+    const idError = assertValidPathIdentifiers(
+      pathParams,
+      event.routeKey,
+      formatParties(authContext.roles),
+    );
     if (idError) {
       return idError;
     }
@@ -283,7 +266,7 @@ export function assertIsBootstrap(
     return null;
   }
   console.warn(
-    `[OCPI][${label}] Rejected — ${authContext.partnerId} is already registered`,
+    `[OCPI][${label}] Rejected — ${formatParties(authContext.roles)} is already registered`,
   );
   return ErrorHandler.handleBadRequestError(
     2000,
@@ -301,7 +284,7 @@ export function assertContextComplete(
     return null;
   }
   console.warn(
-    `[OCPI][${label}] Rejected — incomplete credential context for ${authContext.partnerId}`,
+    `[OCPI][${label}] Rejected — incomplete credential context for ${formatParties(authContext.roles)}`,
   );
   return ErrorHandler.handleBadRequestError(
     2000,
@@ -319,7 +302,7 @@ export function assertNotBootstrap(
     return null;
   }
   console.warn(
-    `[OCPI][${label}] Rejected — bootstrap token used by ${authContext.partnerId}`,
+    `[OCPI][${label}] Rejected — bootstrap token used by ${formatParties(authContext.roles)}`,
   );
   return ErrorHandler.handleBadRequestError(
     2000,
@@ -331,7 +314,7 @@ export function assertNotBootstrap(
 // Validates that the patch body contains a valid ISO 8601 last_updated field. Called inline after body parsing in all PATCH handlers.
 export function assertValidPatchLastUpdated(
   patch: Record<string, unknown>,
-  partnerId: string,
+  party: string,
   label: string,
 ): APIGatewayProxyResult | null {
   if (
@@ -340,7 +323,7 @@ export function assertValidPatchLastUpdated(
     isNaN(Date.parse(patch['last_updated']))
   ) {
     console.warn(
-      `[OCPI][${label}] Rejected — missing or invalid last_updated from ${partnerId}`,
+      `[OCPI][${label}] Rejected — missing or invalid last_updated from ${party}`,
     );
     return ErrorHandler.handleBadRequestError(
       2001,
@@ -357,7 +340,7 @@ export function assertBodyConsistency(
   pathPartyId: string | undefined,
   pathId: string | undefined,
   label: string,
-  partnerId: string,
+  party: string,
 ): APIGatewayProxyResult | null {
   // country_code and party_id are CiString (case-insensitive) per OCPI; compare
   // them case-insensitively. The resource id stays an exact match.
@@ -370,7 +353,7 @@ export function assertBodyConsistency(
   }
   const partyRef = `${pathCountryCode}/${pathPartyId}/${pathId}`;
   console.warn(
-    `[OCPI][${label}] Rejected — body mismatch for ${partnerId}: path=${partyRef}, body=${body.country_code}/${body.party_id}/${body.id}`,
+    `[OCPI][${label}] Rejected — body mismatch for ${party}: path=${partyRef}, body=${body.country_code}/${body.party_id}/${body.id}`,
   );
   return ErrorHandler.handleBadRequestError(
     2001,
@@ -391,7 +374,7 @@ const isKeySafeId = (value: string, minLen: number, maxLen: number): boolean =>
 export function assertValidPathIdentifiers(
   params: OcpiPathParams,
   label: string,
-  partnerId: string,
+  party: string,
 ): APIGatewayProxyResult | null {
   const fields: Array<{
     name: string;
@@ -413,7 +396,7 @@ export function assertValidPathIdentifiers(
     }
     if (!isKeySafeId(field.value, field.min, field.max)) {
       console.error(
-        `[OCPI][${label}] Rejected — invalid ${field.name} '${field.value}' from ${partnerId}`,
+        `[OCPI][${label}] Rejected — invalid ${field.name} '${field.value}' from ${party}`,
       );
       return ErrorHandler.handleBadRequestError(
         2001,

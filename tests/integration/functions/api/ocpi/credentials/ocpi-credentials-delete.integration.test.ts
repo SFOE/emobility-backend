@@ -33,7 +33,6 @@ const TOKEN_C = 'current-token-c';
 
 const AUTH_CONTEXT = {
     isBootstrap: false,
-    partnerId: 'CPO-XYZ-DE',
     secretRef: SECRET_ID,
     credentialPk: `TOKEN#${hashToken(TOKEN_C)}`,
 };

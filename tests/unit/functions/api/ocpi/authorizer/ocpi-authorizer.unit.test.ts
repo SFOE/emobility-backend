@@ -54,13 +54,11 @@ describe('ocpi-authorizer handler', () => {
             role: 'CPO',
             country_code: 'CH',
             party_id: 'ABC',
-            partnerId: 'CPO-ABC-CH',
           },
           {
             role: 'CPO',
             country_code: 'CH',
             party_id: 'DEF',
-            partnerId: 'CPO-DEF-CH',
           },
         ]),
       },

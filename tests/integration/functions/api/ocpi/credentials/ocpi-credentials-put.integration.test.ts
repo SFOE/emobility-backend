@@ -28,7 +28,6 @@ const OLD_TOKEN_B = 'old-token-b';
 
 const AUTH_CONTEXT = {
     isBootstrap: false,
-    partnerId: 'CPO-XYZ-DE',
     secretRef: SECRET_ID,
     credentialPk: `TOKEN#${hashToken(OLD_TOKEN_C)}`,
 };

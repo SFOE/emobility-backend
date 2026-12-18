@@ -6,21 +6,16 @@ export { validateCredentialsPayload } from '/opt/nodejs/utils/ocpi-guards';
 /**
  * The roles of a registration as the authorizer passes them on: only the
  * identifiers (no business_details), country_code and party_id uppercased like
- * the path parameters, plus a partnerId for logs.
+ * the path parameters.
  */
 export const toContextRoles = (
   roles: OCPICredentialRole[] | undefined,
 ): OCPIContextRole[] =>
-  (roles ?? []).map((r) => {
-    const country_code = (r.country_code ?? '').toUpperCase();
-    const party_id = (r.party_id ?? '').toUpperCase();
-    return {
-      role: r.role,
-      country_code,
-      party_id,
-      partnerId: `${r.role}-${party_id}-${country_code}`,
-    };
-  });
+  (roles ?? []).map((r) => ({
+    role: r.role,
+    country_code: (r.country_code ?? '').toUpperCase(),
+    party_id: (r.party_id ?? '').toUpperCase(),
+  }));
 
 export const extractToken = (authHeader?: string): string | null => {
   if (!authHeader) {

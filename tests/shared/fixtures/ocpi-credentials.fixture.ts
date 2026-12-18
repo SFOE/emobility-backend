@@ -5,7 +5,6 @@ import { VALID_CREDENTIAL, BOOTSTRAP_TOKEN } from '../test-data/ocpi-credentials
 // Auth context set by the Lambda authorizer for bootstrap tokens (no roles).
 export const BOOTSTRAP_AUTH_CONTEXT: OCPIAuthorizerContext = {
   isBootstrap: true,
-  partnerId: 'unknown',
   roles: [],
 };
 

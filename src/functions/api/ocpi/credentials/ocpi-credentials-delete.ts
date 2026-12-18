@@ -8,6 +8,7 @@ import {
   assertContextComplete,
   assertNotBootstrap,
   withVersionCheck,
+  formatParties,
 } from '/opt/nodejs/utils/ocpi-guards';
 import { deletePartySecret } from '/opt/nodejs/aws/secrets-manager';
 
@@ -33,7 +34,7 @@ export const handler = withVersionCheck(
     return prepareOCPIResponse(undefined);
   } catch (err) {
     console.error(
-      `[OCPI][credentials/delete] Unexpected error for party ${authContext.partnerId}:`,
+      `[OCPI][credentials/delete] Unexpected error for party ${formatParties(authContext.roles)}:`,
       err,
     );
     return ErrorHandler.handleError(err);

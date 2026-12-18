@@ -6,7 +6,7 @@ import {
 import { OCPICredentialRole } from '/opt/nodejs/modules/ocpi-credentials/ocpi-credentials.model';
 
 describe('toContextRoles', () => {
-  it('keeps every role with an uppercased party and its partnerId', () => {
+  it('keeps the identifiers of every role, with an uppercased party', () => {
     const roles = [
       {
         role: 'CPO',
@@ -27,13 +27,11 @@ describe('toContextRoles', () => {
         role: 'CPO',
         country_code: 'CH',
         party_id: 'ABC',
-        partnerId: 'CPO-ABC-CH',
       },
       {
         role: 'CPO',
         country_code: 'CH',
         party_id: 'DEF',
-        partnerId: 'CPO-DEF-CH',
       },
     ]);
   });
