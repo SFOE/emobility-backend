@@ -7,6 +7,8 @@ import { EVSE } from '/opt/nodejs/modules/ocpi-locations/ocpi-locations.model';
 import {
   assertNotBootstrap,
   assertPathPartyRegistered,
+  assertValidPathIdentifiers,
+  formatParties,
   formatParty,
   parseRequestBody,
   withVersionCheck,
@@ -18,6 +20,11 @@ import { Aws } from '/opt/nodejs/aws/constants';
 export const handler = withVersionCheck(
   (_event, auth, path) =>
     assertNotBootstrap(auth, 'locations/put') ??
+    assertValidPathIdentifiers(
+      path,
+      'locations/put',
+      formatParties(auth.roles),
+    ) ??
     assertPathPartyRegistered(auth, path, 'locations/put'),
 )(async (
   event: APIGatewayProxyEventV2WithLambdaAuthorizer<OCPIAuthorizerContext>,

@@ -144,8 +144,8 @@ export function assertPathPartyRegistered(
   );
 }
 
-// Validates the OCPI version, builds the auth context, runs the optional guard
-// and validates the path identifiers, then calls the handler.
+// Validates the OCPI version, builds the auth context, parses the path params,
+// runs the optional guard, then calls the handler.
 export const withVersionCheck =
   (guard?: GuardFn) =>
   (handler: OCPIHandler) =>
@@ -168,15 +168,6 @@ export const withVersionCheck =
     const guardError = guard?.(event, authContext, pathParams) ?? null;
     if (guardError) {
       return guardError;
-    }
-
-    const idError = assertValidPathIdentifiers(
-      pathParams,
-      event.routeKey,
-      formatParties(authContext.roles),
-    );
-    if (idError) {
-      return idError;
     }
 
     return handler(event, authContext, version, pathParams);

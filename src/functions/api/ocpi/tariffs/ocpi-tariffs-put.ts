@@ -8,6 +8,8 @@ import {
   assertBodyConsistency,
   assertNotBootstrap,
   assertPathPartyRegistered,
+  assertValidPathIdentifiers,
+  formatParties,
   formatParty,
   parseRequestBody,
   withVersionCheck,
@@ -19,6 +21,11 @@ import { Aws } from '/opt/nodejs/aws/constants';
 export const handler = withVersionCheck(
   (_event, auth, path) =>
     assertNotBootstrap(auth, 'tariffs/put') ??
+    assertValidPathIdentifiers(
+      path,
+      'tariffs/put',
+      formatParties(auth.roles),
+    ) ??
     assertPathPartyRegistered(auth, path, 'tariffs/put'),
 )(async (
   event: APIGatewayProxyEventV2WithLambdaAuthorizer<OCPIAuthorizerContext>,

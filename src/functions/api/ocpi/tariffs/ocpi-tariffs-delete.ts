@@ -6,6 +6,8 @@ import { prepareOCPIResponse } from '/opt/nodejs/utils/api.utils';
 import {
   assertNotBootstrap,
   assertPathPartyRegistered,
+  assertValidPathIdentifiers,
+  formatParties,
   formatParty,
   withVersionCheck,
 } from '/opt/nodejs/utils/ocpi-guards';
@@ -14,6 +16,11 @@ import { publishIngestionEvent } from '/opt/nodejs/aws/sqs';
 export const handler = withVersionCheck(
   (_event, auth, path) =>
     assertNotBootstrap(auth, 'tariffs/delete') ??
+    assertValidPathIdentifiers(
+      path,
+      'tariffs/delete',
+      formatParties(auth.roles),
+    ) ??
     assertPathPartyRegistered(auth, path, 'tariffs/delete'),
 )(async (
   _event: APIGatewayProxyEventV2WithLambdaAuthorizer<OCPIAuthorizerContext>,

@@ -6,6 +6,8 @@ import { prepareOCPIResponse } from '/opt/nodejs/utils/api.utils';
 import {
   assertNotBootstrap,
   assertPathPartyRegistered,
+  assertValidPathIdentifiers,
+  formatParties,
   formatParty,
   assertValidPatchLastUpdated,
   parseRequestBody,
@@ -20,6 +22,11 @@ import { isEVSEStatus } from '/opt/nodejs/modules/ocpi-locations/ocpi-locations.
 export const handler = withVersionCheck(
   (_event, auth, path) =>
     assertNotBootstrap(auth, 'locations/patch') ??
+    assertValidPathIdentifiers(
+      path,
+      'locations/patch',
+      formatParties(auth.roles),
+    ) ??
     assertPathPartyRegistered(auth, path, 'locations/patch'),
 )(async (
   event: APIGatewayProxyEventV2WithLambdaAuthorizer<OCPIAuthorizerContext>,
