@@ -1,11 +1,6 @@
 import { APIGatewayRequestAuthorizerEventV2 } from 'aws-lambda';
 import { getCredentials } from '/opt/nodejs/modules/ocpi-credentials/ocpi-credentials.db';
-import { OCPIAuthorizerContext } from '/opt/nodejs/api/base.model';
-import {
-  extractToken,
-  getPartnerId,
-  getPrimaryRole,
-} from '/opt/nodejs/utils/ocpi-utils';
+import { extractToken, toContextRoles } from '/opt/nodejs/utils/ocpi-utils';
 
 export const handler = async (event: APIGatewayRequestAuthorizerEventV2) => {
   try {
@@ -27,14 +22,12 @@ export const handler = async (event: APIGatewayRequestAuthorizerEventV2) => {
       });
       return { isAuthorized: false };
     }
-    const context: OCPIAuthorizerContext = {
+    // roles as a JSON string: withVersionCheck parses it (ocpi-guards.ts).
+    const context = {
       isBootstrap: item.bootstrapToken ?? false,
-      partnerId: getPartnerId(item),
       secretRef: item.secretRef,
-      role: getPrimaryRole(item.roles)?.role,
-      country_code: getPrimaryRole(item.roles)?.country_code,
-      party_id: getPrimaryRole(item.roles)?.party_id,
       credentialPk: item.pk,
+      roles: JSON.stringify(toContextRoles(item.roles)),
     };
 
     // Successfully authenticated

@@ -5,7 +5,6 @@ import { OCPIAuthorizerContext } from '/opt/nodejs/api/base.model';
 import { prepareOCPIResponse } from '/opt/nodejs/utils/api.utils';
 import {
   assertNotBootstrap,
-  assertRole,
   assertValidPatchLastUpdated,
   parseRequestBody,
   withVersionCheck,
@@ -14,10 +13,8 @@ import { putRawToS3 } from '/opt/nodejs/aws/s3';
 import { publishIngestionEvent } from '/opt/nodejs/aws/sqs';
 import { Aws } from '/opt/nodejs/aws/constants';
 
-export const handler = withVersionCheck(
-  (_event, auth) =>
-    assertNotBootstrap(auth, 'locations/patch') ??
-    assertRole(auth, 'locations/patch'),
+export const handler = withVersionCheck((_event, auth) =>
+  assertNotBootstrap(auth, 'locations/patch'),
 )(async (
   event: APIGatewayProxyEventV2WithLambdaAuthorizer<OCPIAuthorizerContext>,
   authContext: OCPIAuthorizerContext,

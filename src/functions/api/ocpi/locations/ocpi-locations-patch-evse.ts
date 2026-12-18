@@ -5,7 +5,6 @@ import { OCPIAuthorizerContext } from '/opt/nodejs/api/base.model';
 import { prepareOCPIResponse } from '/opt/nodejs/utils/api.utils';
 import {
   assertNotBootstrap,
-  assertRole,
   assertValidPatchLastUpdated,
   parseRequestBody,
   withVersionCheck,
@@ -16,10 +15,8 @@ import { Aws } from '/opt/nodejs/aws/constants';
 import { upsertEvseCurrentStatus } from '/opt/nodejs/modules/ocpi-locations/ocpi-locations.db';
 import { isEVSEStatus } from '/opt/nodejs/modules/ocpi-locations/ocpi-locations.model';
 
-export const handler = withVersionCheck(
-  (_event, auth) =>
-    assertNotBootstrap(auth, 'locations/patch') ??
-    assertRole(auth, 'locations/patch'),
+export const handler = withVersionCheck((_event, auth) =>
+  assertNotBootstrap(auth, 'locations/patch'),
 )(async (
   event: APIGatewayProxyEventV2WithLambdaAuthorizer<OCPIAuthorizerContext>,
   authContext: OCPIAuthorizerContext,

@@ -1,51 +1,45 @@
 import {
   extractToken,
-  getPartnerId,
   getPrimaryRole,
+  toContextRoles,
 } from '/opt/nodejs/utils/ocpi-utils';
 import { OCPICredentialRole } from '/opt/nodejs/modules/ocpi-credentials/ocpi-credentials.model';
-import { OCPICredentialItem } from '/opt/nodejs/modules/ocpi-credentials/ocpi-credentials.model';
 
-describe('test getPartnerId', () => {
-  it('returns CPO role if present', () => {
-    const credentialsItem = {
-      roles: [
-        { role: 'EMSP', party_id: 'ABC', country_code: 'DE' },
-        { role: 'CPO', party_id: 'XYZ', country_code: 'CH' },
-      ],
-    } as OCPICredentialItem;
+describe('toContextRoles', () => {
+  it('keeps every role with an uppercased party and its partnerId', () => {
+    const roles = [
+      {
+        role: 'CPO',
+        party_id: 'abc',
+        country_code: 'ch',
+        business_details: { name: 'A' },
+      },
+      {
+        role: 'CPO',
+        party_id: 'DEF',
+        country_code: 'CH',
+        business_details: { name: 'D' },
+      },
+    ] as OCPICredentialRole[];
 
-    const result = getPartnerId(credentialsItem);
-
-    expect(result).toBe('CPO-XYZ-CH');
+    expect(toContextRoles(roles)).toEqual([
+      {
+        role: 'CPO',
+        country_code: 'CH',
+        party_id: 'ABC',
+        partnerId: 'CPO-ABC-CH',
+      },
+      {
+        role: 'CPO',
+        country_code: 'CH',
+        party_id: 'DEF',
+        partnerId: 'CPO-DEF-CH',
+      },
+    ]);
   });
 
-  it('falls back to first role if no CPO exists', () => {
-    const credentialsItem = {
-      roles: [{ role: 'EMSP', party_id: 'ABC', country_code: 'DE' }],
-    } as OCPICredentialItem;
-
-    const result = getPartnerId(credentialsItem);
-
-    expect(result).toBe('EMSP-ABC-DE');
-  });
-
-  it('returns unknown if roles is empty', () => {
-    const credentials = {
-      bootstrapToken: true,
-    } as OCPICredentialItem;
-
-    const result = getPartnerId(credentials);
-
-    expect(result).toBe('unknown');
-  });
-
-  it('returns unknown if roles is missing', () => {
-    const credentials = {} as OCPICredentialItem;
-
-    const result = getPartnerId(credentials);
-
-    expect(result).toBe('unknown');
+  it('returns an empty list without roles', () => {
+    expect(toContextRoles(undefined)).toEqual([]);
   });
 });
 

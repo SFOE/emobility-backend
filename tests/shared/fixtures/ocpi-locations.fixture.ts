@@ -15,9 +15,14 @@ const { country_code, party_id } = VALID_LOCATION;
 export const CPO_AUTH_CONTEXT: OCPIAuthorizerContext = {
     isBootstrap: false,
     partnerId: `CPO-${party_id}-${country_code}`,
-    role: 'CPO',
-    country_code,
-    party_id,
+    roles: [
+        {
+            role: 'CPO',
+            country_code,
+            party_id,
+            partnerId: `CPO-${party_id}-${country_code}`,
+        },
+    ],
 };
 
 // Shared base for all location event builders.

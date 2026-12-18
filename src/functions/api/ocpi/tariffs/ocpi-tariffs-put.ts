@@ -7,7 +7,6 @@ import { Tariff } from '/opt/nodejs/modules/ocpi-tariffs/ocpi-tariffs.model';
 import {
   assertBodyConsistency,
   assertNotBootstrap,
-  assertRole,
   parseRequestBody,
   withVersionCheck,
 } from '/opt/nodejs/utils/ocpi-guards';
@@ -15,9 +14,8 @@ import { putRawToS3 } from '/opt/nodejs/aws/s3';
 import { publishIngestionEvent } from '/opt/nodejs/aws/sqs';
 import { Aws } from '/opt/nodejs/aws/constants';
 
-export const handler = withVersionCheck(
-  (_event, auth) =>
-    assertNotBootstrap(auth, 'tariffs/put') ?? assertRole(auth, 'tariffs/put'),
+export const handler = withVersionCheck((_event, auth) =>
+  assertNotBootstrap(auth, 'tariffs/put'),
 )(async (
   event: APIGatewayProxyEventV2WithLambdaAuthorizer<OCPIAuthorizerContext>,
   authContext: OCPIAuthorizerContext,

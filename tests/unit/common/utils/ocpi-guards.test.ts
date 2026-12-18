@@ -3,11 +3,12 @@ import {
   assertContextComplete,
   assertIsBootstrap,
   assertNotBootstrap,
-  assertRole,
+  assertPathPartyRegistered,
   assertValidPathIdentifiers,
   getRequiredBaseUrl,
   parsePathParams,
   parseRequestBody,
+  resolveAuthContext,
   validateCredentialsPayload,
   withVersionCheck,
 } from '/opt/nodejs/utils/ocpi-guards';
@@ -91,28 +92,129 @@ describe('assertContextComplete', () => {
   });
 });
 
-describe('assertRole', () => {
-  it.each(['CPO', 'EMSP', 'NAP', 'NSP', 'OTHER', 'SCSP'])(
-    'returns null for valid OCPI role %s',
-    (role) => {
-      const ctx = {
+const ROLE_ABC = {
+  role: 'CPO',
+  country_code: 'CH',
+  party_id: 'ABC',
+  partnerId: 'CPO-ABC-CH',
+};
+const ROLE_DEF = {
+  role: 'CPO',
+  country_code: 'CH',
+  party_id: 'DEF',
+  partnerId: 'CPO-DEF-CH',
+};
+
+describe('resolveAuthContext', () => {
+  it('parses roles from the JSON string and takes the partnerId of the path party', () => {
+    const ctx = resolveAuthContext(
+      {
         isBootstrap: false,
-        partnerId: 'test',
-        role,
-      } as OCPIAuthorizerContext;
-      expect(assertRole(ctx, 'test')).toBeNull();
+        secretRef: 's',
+        credentialPk: 'pk',
+        roles: JSON.stringify([ROLE_ABC, ROLE_DEF]),
+      },
+      { country_code: 'CH', party_id: 'DEF' },
+    );
+    expect(ctx).toEqual({
+      isBootstrap: false,
+      secretRef: 's',
+      credentialPk: 'pk',
+      roles: [ROLE_ABC, ROLE_DEF],
+      partnerId: 'CPO-DEF-CH',
+    });
+  });
+
+  it('lists all roles as partnerId on routes without a party', () => {
+    const ctx = resolveAuthContext(
+      { roles: JSON.stringify([ROLE_ABC, ROLE_DEF]) },
+      {},
+    );
+    expect(ctx.partnerId).toBe('CPO-ABC-CH,CPO-DEF-CH');
+  });
+
+  it('reads a cached context of the previous format as a single role', () => {
+    const ctx = resolveAuthContext(
+      {
+        isBootstrap: false,
+        partnerId: 'CPO-ABC-CH',
+        role: 'CPO',
+        country_code: 'ch',
+        party_id: 'abc',
+      },
+      { country_code: 'CH', party_id: 'ABC' },
+    );
+    expect(ctx.roles).toEqual([ROLE_ABC]);
+    expect(ctx.partnerId).toBe('CPO-ABC-CH');
+  });
+
+  it('returns no roles and partnerId unknown for an empty or broken context', () => {
+    expect(resolveAuthContext({}, {})).toMatchObject({
+      isBootstrap: false,
+      roles: [],
+      partnerId: 'unknown',
+    });
+    expect(resolveAuthContext({ roles: 'not json' }, {}).roles).toEqual([]);
+  });
+});
+
+describe('assertPathPartyRegistered', () => {
+  const ctx = (roles: (typeof ROLE_ABC)[]) =>
+    ({ isBootstrap: false, partnerId: 'x', roles }) as OCPIAuthorizerContext;
+
+  beforeEach(() => {
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+  });
+  afterEach(() => jest.restoreAllMocks());
+
+  it('returns null when the path party is one of the roles (hub with several CPOs)', () => {
+    expect(
+      assertPathPartyRegistered(
+        ctx([ROLE_ABC, ROLE_DEF]),
+        { country_code: 'CH', party_id: 'DEF' },
+        'test',
+      ),
+    ).toBeNull();
+  });
+
+  it.each(['CPO', 'EMSP', 'NAP', 'NSP', 'OTHER', 'SCSP'])(
+    'accepts the valid OCPI role %s',
+    (role) => {
+      expect(
+        assertPathPartyRegistered(
+          ctx([{ ...ROLE_ABC, role }]),
+          { country_code: 'CH', party_id: 'ABC' },
+          'test',
+        ),
+      ).toBeNull();
     },
   );
 
-  it('returns 405 with OCPI 2000 when role is not a valid OCPI role', () => {
-    const ctx = {
-      isBootstrap: false,
-      partnerId: 'test',
-      role: 'INVALID',
-    } as unknown as OCPIAuthorizerContext;
-    const result = assertRole(ctx, 'test');
-    expect(result?.statusCode).toBe(405);
+  it('returns null on routes without a party in the path', () => {
+    expect(assertPathPartyRegistered(ctx([]), {}, 'test')).toBeNull();
+  });
+
+  it('returns 403 with OCPI 2000 and logs an error when the party is not a role', () => {
+    const result = assertPathPartyRegistered(
+      ctx([ROLE_ABC]),
+      { country_code: 'CH', party_id: 'XYZ' },
+      'test',
+    );
+    expect(result?.statusCode).toBe(403);
     expect(parseBody(result!).status_code).toBe(2000);
+    expect(console.error).toHaveBeenCalledWith(
+      expect.stringContaining('CH*XYZ is not a role of this registration'),
+    );
+  });
+
+  it('returns 403 when the party has a role that may not push data (HUB)', () => {
+    const result = assertPathPartyRegistered(
+      ctx([{ ...ROLE_ABC, role: 'HUB' }]),
+      { country_code: 'CH', party_id: 'ABC' },
+      'test',
+    );
+    expect(result?.statusCode).toBe(403);
+    expect(parseBody(result!).status_message).toContain("Role 'HUB'");
   });
 });
 
@@ -433,11 +535,13 @@ describe('parsePathParams', () => {
 describe('withVersionCheck', () => {
   function buildEvent(
     version: string,
-    authContext: Partial<OCPIAuthorizerContext> = {},
+    authContext: Record<string, unknown> = {},
+    pathParameters: Record<string, string> = {},
   ) {
     return {
+      routeKey: 'PUT /test',
       requestContext: { authorizer: { lambda: authContext } },
-      pathParameters: { version },
+      pathParameters: { version, ...pathParameters },
     } as any;
   }
 
@@ -448,19 +552,46 @@ describe('withVersionCheck', () => {
     expect(parseBody(result).status_code).toBe(3002);
   });
 
-  it('calls the handler with event, authContext, and version for a supported version', async () => {
+  it('calls the handler with event, the resolved authContext, and version for a supported version', async () => {
     const mockHandler = jest
       .fn()
       .mockResolvedValue({ statusCode: 200, body: '{}' });
-    const authContext = { isBootstrap: false };
     const wrappedHandler = withVersionCheck()(mockHandler);
-    await wrappedHandler(buildEvent('2.2.1', authContext));
+    await wrappedHandler(
+      buildEvent(
+        '2.2.1',
+        { isBootstrap: false, roles: JSON.stringify([ROLE_ABC, ROLE_DEF]) },
+        { country_code: 'ch', party_id: 'def' },
+      ),
+    );
     expect(mockHandler).toHaveBeenCalledWith(
       expect.anything(),
-      authContext,
+      {
+        isBootstrap: false,
+        roles: [ROLE_ABC, ROLE_DEF],
+        partnerId: 'CPO-DEF-CH',
+        secretRef: undefined,
+        credentialPk: undefined,
+      },
       '2.2.1',
-      expect.anything(),
+      expect.objectContaining({ country_code: 'CH', party_id: 'DEF' }),
     );
+  });
+
+  it('returns 403 and does not call the handler when the path party is not a role', async () => {
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+    const mockHandler = jest.fn();
+    const wrappedHandler = withVersionCheck()(mockHandler);
+    const result = await wrappedHandler(
+      buildEvent(
+        '2.2.1',
+        { isBootstrap: false, roles: JSON.stringify([ROLE_ABC]) },
+        { country_code: 'CH', party_id: 'XYZ' },
+      ),
+    );
+    expect(result.statusCode).toBe(403);
+    expect(mockHandler).not.toHaveBeenCalled();
+    jest.restoreAllMocks();
   });
 
   it('returns the guard result and does not call the handler when the guard rejects', async () => {
