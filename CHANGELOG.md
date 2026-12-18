@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.8.0](https://github.com/SFOE/emobility-backend/compare/1.7.0...1.8.0) (2026-12-18)
+
+### Features
+
+* **ocpi:** reject pushes for parties that are not a role of the token ([#81](https://github.com/SFOE/emobility-backend/issues/81)) ([993003c](https://github.com/SFOE/emobility-backend/commit/993003cb5163da33ec23da636ba55a3cfbe06383))
+
 ## [1.7.0](https://github.com/SFOE/emobility-backend/compare/1.6.1...1.7.0) (2026-12-16)
 
 ### Features
