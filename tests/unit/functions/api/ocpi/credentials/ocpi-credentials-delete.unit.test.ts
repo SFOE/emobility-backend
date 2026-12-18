@@ -24,7 +24,6 @@ function parseBody(result: APIGatewayProxyResult) {
 
 const AUTH_CONTEXT = {
   isBootstrap: false,
-  partnerId: 'CPO-XYZ-DE',
   secretRef: SECRET_ID,
   credentialPk: 'TOKEN#current-token-c-hash',
 };

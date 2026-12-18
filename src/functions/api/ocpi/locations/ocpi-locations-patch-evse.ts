@@ -5,7 +5,10 @@ import { OCPIAuthorizerContext } from '/opt/nodejs/api/base.model';
 import { prepareOCPIResponse } from '/opt/nodejs/utils/api.utils';
 import {
   assertNotBootstrap,
-  assertRole,
+  assertPathPartyRegistered,
+  assertValidPathIdentifiers,
+  formatParties,
+  formatParty,
   assertValidPatchLastUpdated,
   parseRequestBody,
   withVersionCheck,
@@ -17,12 +20,17 @@ import { upsertEvseCurrentStatus } from '/opt/nodejs/modules/ocpi-locations/ocpi
 import { isEVSEStatus } from '/opt/nodejs/modules/ocpi-locations/ocpi-locations.model';
 
 export const handler = withVersionCheck(
-  (_event, auth) =>
+  (_event, auth, path) =>
     assertNotBootstrap(auth, 'locations/patch') ??
-    assertRole(auth, 'locations/patch'),
+    assertValidPathIdentifiers(
+      path,
+      'locations/patch',
+      formatParties(auth.roles),
+    ) ??
+    assertPathPartyRegistered(auth, path, 'locations/patch'),
 )(async (
   event: APIGatewayProxyEventV2WithLambdaAuthorizer<OCPIAuthorizerContext>,
-  authContext: OCPIAuthorizerContext,
+  _authContext: OCPIAuthorizerContext,
   ocpiVersion: string,
   pathParams,
 ): Promise<APIGatewayProxyResult> => {
@@ -37,8 +45,8 @@ export const handler = withVersionCheck(
     // PATCH body is a partial object — parse as a generic map to avoid enforcing all mandatory fields, but last_updated MUST be present per OCPI spec
     const bodyResult = parseRequestBody<Record<string, unknown>>(event.body);
     if (!bodyResult.success) {
-      console.warn(
-        `[OCPI][locations/patch] Rejected — invalid or missing request body from ${authContext.partnerId}`,
+      console.error(
+        `[OCPI][locations/patch] Rejected — invalid or missing request body from ${formatParty(pathParams)}`,
       );
       return bodyResult.error;
     }
@@ -46,7 +54,7 @@ export const handler = withVersionCheck(
 
     const lastUpdatedError = assertValidPatchLastUpdated(
       patch,
-      authContext.partnerId,
+      formatParty(pathParams),
       'locations/patch',
     );
     if (lastUpdatedError) {
@@ -68,11 +76,11 @@ export const handler = withVersionCheck(
         receivedAt,
       );
       console.info(
-        `[OCPI][locations/patch] Raw EVSE patch stored to s3://${Aws.rawDataBucketName}/${s3Key} from ${authContext.partnerId}`,
+        `[OCPI][locations/patch] Raw EVSE patch stored to s3://${Aws.rawDataBucketName}/${s3Key} from ${formatParty(pathParams)}`,
       );
     } catch (err) {
       console.error(
-        `[OCPI][locations/patch] S3 write failed for ${pathCountryCode}/${pathPartyId}/${pathLocationId}/${pathEvseUid} from ${authContext.partnerId}:`,
+        `[OCPI][locations/patch] S3 write failed for ${pathCountryCode}/${pathPartyId}/${pathLocationId}/${pathEvseUid} from ${formatParty(pathParams)}:`,
         err,
       );
       return ErrorHandler.handleError(err);
@@ -95,11 +103,11 @@ export const handler = withVersionCheck(
         },
       });
       console.info(
-        `[OCPI][locations/patch] Ingested EVSE patch ${pathCountryCode}/${pathPartyId}/${pathLocationId}/${pathEvseUid} from ${authContext.partnerId} → s3:${s3Key}`,
+        `[OCPI][locations/patch] Ingested EVSE patch ${pathCountryCode}/${pathPartyId}/${pathLocationId}/${pathEvseUid} from ${formatParty(pathParams)} → s3:${s3Key}`,
       );
     } catch (err) {
       console.error(
-        `[OCPI][locations/patch] SQS publish failed — orphaned S3 object at s3://${Aws.rawDataBucketName}/${s3Key} from ${authContext.partnerId}:`,
+        `[OCPI][locations/patch] SQS publish failed — orphaned S3 object at s3://${Aws.rawDataBucketName}/${s3Key} from ${formatParty(pathParams)}:`,
         err,
       );
       return ErrorHandler.handleError(err);
@@ -143,7 +151,7 @@ export const handler = withVersionCheck(
     return prepareOCPIResponse(null);
   } catch (err) {
     console.error(
-      `[OCPI][locations/patch] Unexpected error for party ${authContext.partnerId}:`,
+      `[OCPI][locations/patch] Unexpected error for party ${formatParty(pathParams)}:`,
       err,
     );
     return ErrorHandler.handleError(err);

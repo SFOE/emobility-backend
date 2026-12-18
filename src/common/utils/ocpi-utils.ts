@@ -1,17 +1,21 @@
-import {
-  OCPICredentialItem,
-  OCPICredentialRole,
-} from '/opt/nodejs/modules/ocpi-credentials/ocpi-credentials.model';
+import { OCPIContextRole } from '/opt/nodejs/api/base.model';
+import { OCPICredentialRole } from '/opt/nodejs/modules/ocpi-credentials/ocpi-credentials.model';
 
 export { validateCredentialsPayload } from '/opt/nodejs/utils/ocpi-guards';
 
-export const getPartnerId = (credentials: OCPICredentialItem): string => {
-  const primary = getPrimaryRole(credentials.roles);
-  if (!primary) {
-    return 'unknown';
-  }
-  return `${primary.role}-${primary.party_id}-${primary.country_code}`;
-};
+/**
+ * The roles of a registration as the authorizer passes them on: only the
+ * identifiers (no business_details), country_code and party_id uppercased like
+ * the path parameters.
+ */
+export const toContextRoles = (
+  roles: OCPICredentialRole[] | undefined,
+): OCPIContextRole[] =>
+  (roles ?? []).map((r) => ({
+    role: r.role,
+    country_code: (r.country_code ?? '').toUpperCase(),
+    party_id: (r.party_id ?? '').toUpperCase(),
+  }));
 
 export const extractToken = (authHeader?: string): string | null => {
   if (!authHeader) {

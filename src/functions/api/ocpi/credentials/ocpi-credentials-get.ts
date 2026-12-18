@@ -6,6 +6,7 @@ import { prepareOCPIResponse } from '/opt/nodejs/utils/api.utils';
 import {
   getRequiredBaseUrl,
   withVersionCheck,
+  formatParties,
 } from '/opt/nodejs/utils/ocpi-guards';
 import { OCPICredential } from '/opt/nodejs/modules/ocpi-credentials/ocpi-credentials.model';
 import { getPartySecret } from '/opt/nodejs/aws/secrets-manager';
@@ -23,8 +24,8 @@ export const handler = withVersionCheck()(async (
     const baseUrl = getRequiredBaseUrl();
 
     if (!authContext.secretRef) {
-      console.warn(
-        `[OCPI][credentials/get] Rejected — missing credentials secret reference for ${authContext.partnerId}`,
+      console.error(
+        `[OCPI][credentials/get] Rejected — missing credentials secret reference for ${formatParties(authContext.roles)}`,
       );
 
       return ErrorHandler.handleBadRequestError(
@@ -38,8 +39,8 @@ export const handler = withVersionCheck()(async (
     const partySecret = await getPartySecret(authContext.secretRef);
 
     if (!partySecret) {
-      console.warn(
-        `[OCPI][credentials/get] Rejected — credentials secret not found for ${authContext.partnerId}`,
+      console.error(
+        `[OCPI][credentials/get] Rejected — credentials secret not found for ${formatParties(authContext.roles)}`,
       );
 
       return ErrorHandler.handleBadRequestError(
@@ -59,7 +60,7 @@ export const handler = withVersionCheck()(async (
     return prepareOCPIResponse(response);
   } catch (err) {
     console.error(
-      `[OCPI][credentials/get] Unexpected error for party ${authContext.partnerId}:`,
+      `[OCPI][credentials/get] Unexpected error for party ${formatParties(authContext.roles)}:`,
       err,
     );
     return ErrorHandler.handleError(err);

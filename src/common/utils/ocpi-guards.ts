@@ -1,6 +1,9 @@
 import { APIGatewayProxyResult } from 'aws-lambda';
 import { APIGatewayProxyEventV2WithLambdaAuthorizer } from 'aws-lambda/trigger/api-gateway-proxy';
-import { OCPIAuthorizerContext } from '/opt/nodejs/api/base.model';
+import {
+  OCPIAuthorizerContext,
+  OCPIContextRole,
+} from '/opt/nodejs/api/base.model';
 import { ErrorHandler } from '/opt/nodejs/api/error/api-error-handler';
 import { SUPPORTED_VERSIONS } from '/opt/nodejs/config.constants';
 import {
@@ -30,6 +33,7 @@ export type OCPIHandler = (
 export type GuardFn = (
   event: APIGatewayProxyEventV2WithLambdaAuthorizer<OCPIAuthorizerContext>,
   authContext: OCPIAuthorizerContext,
+  pathParams: OcpiPathParams,
 ) => APIGatewayProxyResult | null;
 
 /**
@@ -51,35 +55,119 @@ export const parsePathParams = (event: {
   };
 };
 
-// Validates the OCPI version, extracts the authorizer context, runs the optional guard, then calls the handler.
+// Raw authorizer context as API Gateway passes it on: `roles` is the JSON string
+// the authorizer wrote. Responses cached by API Gateway before the switch to
+// `roles` (authorizer_result_ttl_in_seconds) still carry the primary role as
+// role/country_code/party_id; they are read as a single role.
+type RawAuthorizerContext = {
+  isBootstrap?: boolean;
+  secretRef?: string;
+  credentialPk?: string;
+  roles?: string | OCPIContextRole[];
+  role?: string;
+  country_code?: string;
+  party_id?: string;
+};
+
+const parseContextRoles = (raw: RawAuthorizerContext): OCPIContextRole[] => {
+  if (Array.isArray(raw.roles)) {
+    return raw.roles;
+  }
+  if (typeof raw.roles === 'string') {
+    try {
+      const parsed = JSON.parse(raw.roles);
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  }
+  if (raw.role && raw.country_code && raw.party_id) {
+    return [
+      {
+        role: raw.role,
+        country_code: raw.country_code.toUpperCase(),
+        party_id: raw.party_id.toUpperCase(),
+      },
+    ];
+  }
+  return [];
+};
+
+// Builds the handlers' auth context from the raw authorizer context.
+export const resolveAuthContext = (
+  raw: RawAuthorizerContext,
+): OCPIAuthorizerContext => ({
+  isBootstrap: raw.isBootstrap ?? false,
+  secretRef: raw.secretRef,
+  credentialPk: raw.credentialPk,
+  roles: parseContextRoles(raw),
+});
+
+// `CH*ABC`, the party of a path or a role, for logs and messages.
+export const formatParty = (party: {
+  country_code?: string;
+  party_id?: string;
+}): string => `${party.country_code}*${party.party_id}`;
+
+// All parties of a registration (`CH*ABC,CH*DEF`), for logs where the path names no party.
+export const formatParties = (roles: OCPIContextRole[] | undefined): string =>
+  (roles ?? []).map(formatParty).join(',') || 'unknown';
+
+/**
+ * Guard for the Locations and Tariffs routes: the party in the path must be one
+ * of the registration's roles, with a role that may push data (OCPI_ROLES, so
+ * not HUB). A hub lists every CPO it delivers for as its own role.
+ */
+export function assertPathPartyRegistered(
+  authContext: OCPIAuthorizerContext,
+  pathParams: OcpiPathParams,
+  label: string,
+): APIGatewayProxyResult | null {
+  const role = authContext.roles.find(
+    (r) =>
+      r.country_code === pathParams.country_code &&
+      r.party_id === pathParams.party_id,
+  );
+  if (role && OCPI_ROLES.includes(role.role as OCPIRole)) {
+    return null;
+  }
+  const party = formatParty(pathParams);
+  console.error(
+    `[OCPI][${label}] Rejected — party ${party} ${role ? `has role '${role.role}', which may not push data` : 'is not a role of this registration'} (roles: ${formatParties(authContext.roles)})`,
+  );
+  return ErrorHandler.handleBadRequestError(
+    2000,
+    role
+      ? `Role '${role.role}' of party ${party} may not push data.`
+      : `Party ${party} is not registered for this token. Add it to the roles of your credentials (PUT /credentials).`,
+    403,
+  );
+}
+
+// Validates the OCPI version, builds the auth context, parses the path params,
+// runs the optional guard, then calls the handler.
 export const withVersionCheck =
   (guard?: GuardFn) =>
   (handler: OCPIHandler) =>
   async (
     event: APIGatewayProxyEventV2WithLambdaAuthorizer<OCPIAuthorizerContext>,
   ): Promise<APIGatewayProxyResult> => {
-    const authContext = event.requestContext?.authorizer?.lambda || {};
     const version = event.pathParameters?.version ?? 'unknown';
 
     if (!SUPPORTED_VERSIONS.includes(version)) {
       return ErrorHandler.handleUnsupportedVersionError(version);
     }
 
-    const guardError = guard?.(event, authContext) ?? null;
+    const authContext = resolveAuthContext(
+      (event.requestContext?.authorizer?.lambda ?? {}) as RawAuthorizerContext,
+    );
+    // Parse and normalize (uppercase cc/party) the path identifiers once; the
+    // guard and the handler get the result.
+    const pathParams = parsePathParams(event);
+
+    const guardError = guard?.(event, authContext, pathParams) ?? null;
     if (guardError) {
       return guardError;
-    }
-
-    // Parse, normalize (uppercase cc/party) and validate the path identifiers
-    // once, then hand the result to the handler.
-    const pathParams = parsePathParams(event);
-    const idError = assertValidPathIdentifiers(
-      pathParams,
-      event.routeKey,
-      authContext.partnerId,
-    );
-    if (idError) {
-      return idError;
     }
 
     return handler(event, authContext, version, pathParams);
@@ -168,8 +256,8 @@ export function assertIsBootstrap(
   if (authContext.isBootstrap) {
     return null;
   }
-  console.warn(
-    `[OCPI][${label}] Rejected — ${authContext.partnerId} is already registered`,
+  console.error(
+    `[OCPI][${label}] Rejected — ${formatParties(authContext.roles)} is already registered`,
   );
   return ErrorHandler.handleBadRequestError(
     2000,
@@ -186,8 +274,8 @@ export function assertContextComplete(
   if (authContext.secretRef && authContext.credentialPk) {
     return null;
   }
-  console.warn(
-    `[OCPI][${label}] Rejected — incomplete credential context for ${authContext.partnerId}`,
+  console.error(
+    `[OCPI][${label}] Rejected — incomplete credential context for ${formatParties(authContext.roles)}`,
   );
   return ErrorHandler.handleBadRequestError(
     2000,
@@ -204,8 +292,8 @@ export function assertNotBootstrap(
   if (!authContext.isBootstrap) {
     return null;
   }
-  console.warn(
-    `[OCPI][${label}] Rejected — bootstrap token used by ${authContext.partnerId}`,
+  console.error(
+    `[OCPI][${label}] Rejected — bootstrap token used by ${formatParties(authContext.roles)}`,
   );
   return ErrorHandler.handleBadRequestError(
     2000,
@@ -214,28 +302,10 @@ export function assertNotBootstrap(
   );
 }
 
-// Enforces that the authenticated party has a valid OCPI role.
-export function assertRole(
-  authContext: OCPIAuthorizerContext,
-  label: string,
-): APIGatewayProxyResult | null {
-  if (OCPI_ROLES.includes(authContext.role as OCPIRole)) {
-    return null;
-  }
-  console.warn(
-    `[OCPI][${label}] Rejected — invalid OCPI role '${authContext.role}' (party: ${authContext.partnerId})`,
-  );
-  return ErrorHandler.handleBadRequestError(
-    2000,
-    `Role '${authContext.role}' is not a valid OCPI role.`,
-    405,
-  );
-}
-
 // Validates that the patch body contains a valid ISO 8601 last_updated field. Called inline after body parsing in all PATCH handlers.
 export function assertValidPatchLastUpdated(
   patch: Record<string, unknown>,
-  partnerId: string,
+  party: string,
   label: string,
 ): APIGatewayProxyResult | null {
   if (
@@ -243,8 +313,8 @@ export function assertValidPatchLastUpdated(
     patch['last_updated'].length === 0 ||
     isNaN(Date.parse(patch['last_updated']))
   ) {
-    console.warn(
-      `[OCPI][${label}] Rejected — missing or invalid last_updated from ${partnerId}`,
+    console.error(
+      `[OCPI][${label}] Rejected — missing or invalid last_updated from ${party}`,
     );
     return ErrorHandler.handleBadRequestError(
       2001,
@@ -261,7 +331,7 @@ export function assertBodyConsistency(
   pathPartyId: string | undefined,
   pathId: string | undefined,
   label: string,
-  partnerId: string,
+  party: string,
 ): APIGatewayProxyResult | null {
   // country_code and party_id are CiString (case-insensitive) per OCPI; compare
   // them case-insensitively. The resource id stays an exact match.
@@ -273,8 +343,8 @@ export function assertBodyConsistency(
     return null;
   }
   const partyRef = `${pathCountryCode}/${pathPartyId}/${pathId}`;
-  console.warn(
-    `[OCPI][${label}] Rejected — body mismatch for ${partnerId}: path=${partyRef}, body=${body.country_code}/${body.party_id}/${body.id}`,
+  console.error(
+    `[OCPI][${label}] Rejected — body mismatch for ${party}: path=${partyRef}, body=${body.country_code}/${body.party_id}/${body.id}`,
   );
   return ErrorHandler.handleBadRequestError(
     2001,
@@ -295,7 +365,7 @@ const isKeySafeId = (value: string, minLen: number, maxLen: number): boolean =>
 export function assertValidPathIdentifiers(
   params: OcpiPathParams,
   label: string,
-  partnerId: string,
+  party: string,
 ): APIGatewayProxyResult | null {
   const fields: Array<{
     name: string;
@@ -317,7 +387,7 @@ export function assertValidPathIdentifiers(
     }
     if (!isKeySafeId(field.value, field.min, field.max)) {
       console.error(
-        `[OCPI][${label}] Rejected — invalid ${field.name} '${field.value}' from ${partnerId}`,
+        `[OCPI][${label}] Rejected — invalid ${field.name} '${field.value}' from ${party}`,
       );
       return ErrorHandler.handleBadRequestError(
         2001,

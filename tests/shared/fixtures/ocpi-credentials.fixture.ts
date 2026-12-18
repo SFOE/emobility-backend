@@ -2,11 +2,10 @@ import { APIGatewayProxyEventV2WithLambdaAuthorizer } from 'aws-lambda/trigger/a
 import { OCPIAuthorizerContext } from '/opt/nodejs/api/base.model';
 import { VALID_CREDENTIAL, BOOTSTRAP_TOKEN } from '../test-data/ocpi-credentials.data';
 
-// Auth context set by the Lambda authorizer for bootstrap tokens.
-const { role, party_id, country_code } = VALID_CREDENTIAL.roles[0];
+// Auth context set by the Lambda authorizer for bootstrap tokens (no roles).
 export const BOOTSTRAP_AUTH_CONTEXT: OCPIAuthorizerContext = {
   isBootstrap: true,
-  partnerId: `${role}-${party_id}-${country_code}`,
+  roles: [],
 };
 
 // Builds a full API Gateway event with sensible defaults; individual fields can be overridden.

@@ -5,18 +5,26 @@ import { ErrorHandler } from '/opt/nodejs/api/error/api-error-handler';
 import { prepareOCPIResponse } from '/opt/nodejs/utils/api.utils';
 import {
   assertNotBootstrap,
-  assertRole,
+  assertPathPartyRegistered,
+  assertValidPathIdentifiers,
+  formatParties,
+  formatParty,
   withVersionCheck,
 } from '/opt/nodejs/utils/ocpi-guards';
 import { publishIngestionEvent } from '/opt/nodejs/aws/sqs';
 
 export const handler = withVersionCheck(
-  (_event, auth) =>
+  (_event, auth, path) =>
     assertNotBootstrap(auth, 'tariffs/delete') ??
-    assertRole(auth, 'tariffs/delete'),
+    assertValidPathIdentifiers(
+      path,
+      'tariffs/delete',
+      formatParties(auth.roles),
+    ) ??
+    assertPathPartyRegistered(auth, path, 'tariffs/delete'),
 )(async (
   _event: APIGatewayProxyEventV2WithLambdaAuthorizer<OCPIAuthorizerContext>,
-  authContext: OCPIAuthorizerContext,
+  _authContext: OCPIAuthorizerContext,
   ocpiVersion: string,
   pathParams,
 ): Promise<APIGatewayProxyResult> => {
@@ -42,11 +50,11 @@ export const handler = withVersionCheck(
         raw: null,
       });
       console.info(
-        `[OCPI][tariffs/delete] Delete event published for tariff ${pathCountryCode}/${pathPartyId}/${pathTariffId} from ${authContext.partnerId}`,
+        `[OCPI][tariffs/delete] Delete event published for tariff ${pathCountryCode}/${pathPartyId}/${pathTariffId} from ${formatParty(pathParams)}`,
       );
     } catch (err) {
       console.error(
-        `[OCPI][tariffs/delete] SQS publish failed for ${pathCountryCode}/${pathPartyId}/${pathTariffId} from ${authContext.partnerId}:`,
+        `[OCPI][tariffs/delete] SQS publish failed for ${pathCountryCode}/${pathPartyId}/${pathTariffId} from ${formatParty(pathParams)}:`,
         err,
       );
       return ErrorHandler.handleError(err);
@@ -56,7 +64,7 @@ export const handler = withVersionCheck(
     return prepareOCPIResponse(null);
   } catch (err) {
     console.error(
-      `[OCPI][tariffs/delete] Unexpected error for party ${authContext.partnerId}:`,
+      `[OCPI][tariffs/delete] Unexpected error for party ${formatParty(pathParams)}:`,
       err,
     );
     return ErrorHandler.handleError(err);

@@ -8,6 +8,7 @@ import {
   getRequiredBaseUrl,
   parseRequestBody,
   withVersionCheck,
+  formatParties,
 } from '/opt/nodejs/utils/ocpi-guards';
 import { OCPICredential } from '/opt/nodejs/modules/ocpi-credentials/ocpi-credentials.model';
 import { saveNewCredentials } from '/opt/nodejs/modules/ocpi-credentials/ocpi-credentials.db';
@@ -34,8 +35,8 @@ export const handler = withVersionCheck((_, auth) =>
     // Parse and validate the incoming credentials payload
     const bodyResult = parseRequestBody<OCPICredential>(event.body);
     if (!bodyResult.success) {
-      console.warn(
-        `[OCPI][credentials/post] Rejected — invalid or missing request body from ${authContext.partnerId}`,
+      console.error(
+        `[OCPI][credentials/post] Rejected — invalid or missing request body from ${formatParties(authContext.roles)}`,
       );
       return bodyResult.error;
     }
@@ -51,8 +52,8 @@ export const handler = withVersionCheck((_, auth) =>
       primaryRole,
     );
     if (validationError) {
-      console.warn(
-        `[OCPI][credentials/post] Validation failed for ${authContext.partnerId}:`,
+      console.error(
+        `[OCPI][credentials/post] Validation failed for ${formatParties(authContext.roles)}:`,
         validationError,
       );
       return ErrorHandler.handleBadRequestError(2001, validationError);
@@ -60,7 +61,7 @@ export const handler = withVersionCheck((_, auth) =>
 
     // Prevent duplicate registrations for the same party (country_code + party_id, whatever the role)
     if (await partySecretExists(primaryRole)) {
-      console.warn(
+      console.error(
         `[OCPI][credentials/post] Rejected — already registered: ${partyRef}`,
       );
       return ErrorHandler.handleBadRequestError(
@@ -102,7 +103,7 @@ export const handler = withVersionCheck((_, auth) =>
     } satisfies OCPICredential);
   } catch (err) {
     console.error(
-      `[OCPI][credentials/post] Unexpected error for party ${authContext.partnerId}:`,
+      `[OCPI][credentials/post] Unexpected error for party ${formatParties(authContext.roles)}:`,
       err,
     );
     return ErrorHandler.handleError(err);
