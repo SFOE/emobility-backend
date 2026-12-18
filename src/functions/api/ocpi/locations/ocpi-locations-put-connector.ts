@@ -37,7 +37,7 @@ export const handler = withVersionCheck(
     // Parse and validate the incoming connector payload
     const bodyResult = parseRequestBody<Connector>(event.body);
     if (!bodyResult.success) {
-      console.warn(
+      console.error(
         `[OCPI][locations/put] Rejected — invalid or missing Connector body from ${formatParty(pathParams)}`,
       );
       return bodyResult.error;
@@ -45,7 +45,7 @@ export const handler = withVersionCheck(
     const connector = bodyResult.data;
 
     if (connector.id !== pathConnectorId) {
-      console.warn(
+      console.error(
         `[OCPI][locations/put] Rejected — Connector id mismatch for ${formatParty(pathParams)}: ` +
           `path=${pathConnectorId}, body=${connector.id}`,
       );

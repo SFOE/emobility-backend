@@ -35,7 +35,7 @@ export const handler = withVersionCheck((_, auth) =>
     // Parse and validate the incoming credentials payload
     const bodyResult = parseRequestBody<OCPICredential>(event.body);
     if (!bodyResult.success) {
-      console.warn(
+      console.error(
         `[OCPI][credentials/post] Rejected — invalid or missing request body from ${formatParties(authContext.roles)}`,
       );
       return bodyResult.error;
@@ -52,7 +52,7 @@ export const handler = withVersionCheck((_, auth) =>
       primaryRole,
     );
     if (validationError) {
-      console.warn(
+      console.error(
         `[OCPI][credentials/post] Validation failed for ${formatParties(authContext.roles)}:`,
         validationError,
       );
@@ -61,7 +61,7 @@ export const handler = withVersionCheck((_, auth) =>
 
     // Prevent duplicate registrations for the same party (country_code + party_id, whatever the role)
     if (await partySecretExists(primaryRole)) {
-      console.warn(
+      console.error(
         `[OCPI][credentials/post] Rejected — already registered: ${partyRef}`,
       );
       return ErrorHandler.handleBadRequestError(

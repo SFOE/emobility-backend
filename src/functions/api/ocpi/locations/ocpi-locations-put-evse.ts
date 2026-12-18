@@ -36,7 +36,7 @@ export const handler = withVersionCheck(
     // Parse and validate the incoming EVSE payload
     const bodyResult = parseRequestBody<EVSE>(event.body);
     if (!bodyResult.success) {
-      console.warn(
+      console.error(
         `[OCPI][locations/put] Rejected — invalid or missing EVSE body from ${formatParty(pathParams)}`,
       );
       return bodyResult.error;
@@ -44,7 +44,7 @@ export const handler = withVersionCheck(
     const evse = bodyResult.data;
 
     if (evse.uid !== pathEvseUid) {
-      console.warn(
+      console.error(
         `[OCPI][locations/put] Rejected — EVSE uid mismatch for ${formatParty(pathParams)}: ` +
           `path=${pathEvseUid}, body=${evse.uid}`,
       );

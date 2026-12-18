@@ -36,7 +36,7 @@ export const handler = withVersionCheck(
     // Parse and validate the incoming tariff payload
     const bodyResult = parseRequestBody<Tariff>(event.body);
     if (!bodyResult.success) {
-      console.warn(
+      console.error(
         `[OCPI][tariffs/put] Rejected — invalid or missing request body from ${formatParty(pathParams)}`,
       );
       return bodyResult.error;

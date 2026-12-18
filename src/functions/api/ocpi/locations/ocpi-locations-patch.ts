@@ -35,7 +35,7 @@ export const handler = withVersionCheck(
     // PATCH body is a partial object — parse as generic map, but last_updated MUST be present per OCPI spec
     const bodyResult = parseRequestBody<Record<string, unknown>>(event.body);
     if (!bodyResult.success) {
-      console.warn(
+      console.error(
         `[OCPI][locations/patch] Rejected — invalid or missing request body from ${formatParty(pathParams)}`,
       );
       return bodyResult.error;

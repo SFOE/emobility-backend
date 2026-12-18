@@ -7,7 +7,7 @@ export class ErrorHandler {
 
   public static handleError(err: unknown): APIGatewayProxyResult {
     if (err instanceof HttpError) {
-      console.warn(
+      console.error(
         `Returned Api Error.\ncode: ${err.statusCode}\nmessage: ${err.message}`,
       );
       return prepareOCPIErrorResponse(err.message, err.statusCode);

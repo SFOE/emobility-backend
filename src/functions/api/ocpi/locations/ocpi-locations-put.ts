@@ -36,7 +36,7 @@ export const handler = withVersionCheck(
     // Parse and validate the incoming location payload
     const bodyResult = parseRequestBody<Location>(event.body);
     if (!bodyResult.success) {
-      console.warn(
+      console.error(
         `[OCPI][locations/put] Rejected — invalid or missing request body from ${formatParty(pathParams)}`,
       );
       return bodyResult.error;

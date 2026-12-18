@@ -24,7 +24,7 @@ export const handler = withVersionCheck()(async (
     const baseUrl = getRequiredBaseUrl();
 
     if (!authContext.secretRef) {
-      console.warn(
+      console.error(
         `[OCPI][credentials/get] Rejected — missing credentials secret reference for ${formatParties(authContext.roles)}`,
       );
 
@@ -39,7 +39,7 @@ export const handler = withVersionCheck()(async (
     const partySecret = await getPartySecret(authContext.secretRef);
 
     if (!partySecret) {
-      console.warn(
+      console.error(
         `[OCPI][credentials/get] Rejected — credentials secret not found for ${formatParties(authContext.roles)}`,
       );
 

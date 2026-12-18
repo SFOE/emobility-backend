@@ -265,7 +265,7 @@ export function assertIsBootstrap(
   if (authContext.isBootstrap) {
     return null;
   }
-  console.warn(
+  console.error(
     `[OCPI][${label}] Rejected — ${formatParties(authContext.roles)} is already registered`,
   );
   return ErrorHandler.handleBadRequestError(
@@ -283,7 +283,7 @@ export function assertContextComplete(
   if (authContext.secretRef && authContext.credentialPk) {
     return null;
   }
-  console.warn(
+  console.error(
     `[OCPI][${label}] Rejected — incomplete credential context for ${formatParties(authContext.roles)}`,
   );
   return ErrorHandler.handleBadRequestError(
@@ -301,7 +301,7 @@ export function assertNotBootstrap(
   if (!authContext.isBootstrap) {
     return null;
   }
-  console.warn(
+  console.error(
     `[OCPI][${label}] Rejected — bootstrap token used by ${formatParties(authContext.roles)}`,
   );
   return ErrorHandler.handleBadRequestError(
@@ -322,7 +322,7 @@ export function assertValidPatchLastUpdated(
     patch['last_updated'].length === 0 ||
     isNaN(Date.parse(patch['last_updated']))
   ) {
-    console.warn(
+    console.error(
       `[OCPI][${label}] Rejected — missing or invalid last_updated from ${party}`,
     );
     return ErrorHandler.handleBadRequestError(
@@ -352,7 +352,7 @@ export function assertBodyConsistency(
     return null;
   }
   const partyRef = `${pathCountryCode}/${pathPartyId}/${pathId}`;
-  console.warn(
+  console.error(
     `[OCPI][${label}] Rejected — body mismatch for ${party}: path=${partyRef}, body=${body.country_code}/${body.party_id}/${body.id}`,
   );
   return ErrorHandler.handleBadRequestError(
